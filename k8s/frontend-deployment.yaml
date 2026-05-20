@@ -19,7 +19,7 @@ spec:
       containers:
       - name: frontend
         # GCP Artifact Registry image placeholder - replace <PROJECT_ID> with actual GCP Project ID
-        image: us-central1-docker.pkg.dev/<PROJECT_ID>/tuchanka/frontend:latest
+        image: us-central1-docker.pkg.dev/gen-lang-client-0933270009/tuchanka/frontend:latest
         ports:
         - containerPort: 3000
           name: http
