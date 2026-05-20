@@ -432,6 +432,14 @@ func main() {
 		}
 	})
 
+	// Health endpoint for Kubernetes probes
+	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"status":"ok"}`))
+	})
+
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "3000"
