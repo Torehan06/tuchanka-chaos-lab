@@ -13,6 +13,9 @@ import (
 	"strings"
 	"time"
 
+	"encoding/base64"
+	"golang.org/x/oauth2/google"
+	container "google.golang.org/api/container/v1"
 	"github.com/google/generative-ai-go/genai"
 	"github.com/rs/cors"
 	"google.golang.org/api/option"
@@ -27,10 +30,10 @@ import (
 var clientset *kubernetes.Clientset
 
 func main() {
-	// Initialize Kubernetes client using InClusterConfig
-	config, err := rest.InClusterConfig()
+	// Initialize Kubernetes client using in-cluster or dynamic GKE config
+	config, err := getK8sConfig()
 	if err != nil {
-		log.Fatalf("Failed to load InClusterConfig: %v", err)
+		log.Fatalf("Failed to load Kubernetes config: %v", err)
 	}
 
 	// Initialize the Kubernetes clientset
@@ -589,4 +592,90 @@ func handlePostAnalyze(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"summary": summaryText})
+}
+
+func getK8sConfig() (*rest.Config, error) {
+	ctx := context.Background()
+
+	// Try InClusterConfig first
+	if config, err := rest.InClusterConfig(); err == nil {
+		log.Println("Using InClusterConfig")
+		return config, nil
+	}
+
+	log.Println("InClusterConfig failed, attempting GKE API discovery...")
+
+	// Create GKE client
+	gkeService, err := container.NewService(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create GKE container service client: %w", err)
+	}
+
+	projectID := os.Getenv("PROJECT_ID")
+	if projectID == "" {
+		projectID = "gen-lang-client-0933270009"
+	}
+	zone := os.Getenv("ZONE")
+	if zone == "" {
+		zone = "us-central1"
+	}
+	clusterName := os.Getenv("CLUSTER_NAME")
+	if clusterName == "" {
+		clusterName = "tuchanka-cluster"
+	}
+
+	clusterPath := fmt.Sprintf("projects/%s/locations/%s/clusters/%s", projectID, zone, clusterName)
+	log.Printf("Fetching GKE cluster details: %s", clusterPath)
+
+	cluster, err := gkeService.Projects.Locations.Clusters.Get(clusterPath).Context(ctx).Do()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get GKE cluster details: %w", err)
+	}
+
+	endpoint := cluster.Endpoint
+	caCertBase64 := cluster.MasterAuth.ClusterCaCertificate
+
+	caCert, err := base64.StdEncoding.DecodeString(caCertBase64)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode cluster CA cert: %w", err)
+	}
+
+	// Get TokenSource
+	ts, err := google.DefaultTokenSource(ctx, "https://www.googleapis.com/auth/cloud-platform")
+	if err != nil {
+		return nil, fmt.Errorf("failed to get default token source: %w", err)
+	}
+
+	config := &rest.Config{
+		Host: "https://" + endpoint,
+		TLSClientConfig: rest.TLSClientConfig{
+			CAData: caCert,
+		},
+	}
+
+	// Add dynamic bearer token injection
+	config.WrapTransport = func(rt http.RoundTripper) http.RoundTripper {
+		return &tokenAuthRoundTripper{
+			tokenSource: ts,
+			rt:          rt,
+		}
+	}
+
+	return config, nil
+}
+
+type tokenAuthRoundTripper struct {
+	tokenSource google.TokenSource
+	rt          http.RoundTripper
+}
+
+func (t *tokenAuthRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	token, err := t.tokenSource.Token()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get OAuth token: %w", err)
+	}
+
+	newReq := req.Clone(req.Context())
+	newReq.Header.Set("Authorization", "Bearer "+token.AccessToken)
+	return t.rt.RoundTrip(newReq)
 }
