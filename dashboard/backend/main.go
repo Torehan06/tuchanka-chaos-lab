@@ -17,7 +17,7 @@ import (
 	"github.com/rs/cors"
 	"google.golang.org/api/option"
 	corev1 "k8s.io/api/core/v1"
-	policyv1 "k8s.io/api/policy/v1"
+	policyv1beta1 "k8s.io/api/policy/v1beta1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
@@ -428,7 +428,7 @@ func handlePostChaos(w http.ResponseWriter, r *http.Request) {
 		var skipped []string
 
 		for _, pod := range pods.Items {
-			evictObj := &policyv1.Eviction{
+			evictObj := &policyv1beta1.Eviction{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      pod.Name,
 					Namespace: "tuchanka",
