@@ -10,8 +10,8 @@ RUN npm run build
 # Stage 2: Build Go Backend
 FROM golang:1.22-alpine AS backend-builder
 WORKDIR /app
-COPY dashboard/backend/go.mod dashboard/backend/go.sum ./
-RUN go mod download
+COPY dashboard/backend/go.mod ./
+RUN go mod tidy && go mod download
 COPY dashboard/backend/*.go ./
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o dashboard-server .
 

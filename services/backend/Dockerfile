@@ -6,8 +6,8 @@ WORKDIR /app
 # Copy the go.mod file
 COPY go.mod ./
 
-# Download dependencies
-RUN go mod download
+# Run go mod tidy to generate go.sum and download dependencies
+RUN go mod tidy && go mod download
 
 # Copy source code
 COPY main.go ./
