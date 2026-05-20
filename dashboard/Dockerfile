@@ -10,10 +10,8 @@ RUN npm run build
 # Stage 2: Build Go Backend
 FROM golang:1.22-alpine AS backend-builder
 WORKDIR /app
-COPY dashboard/backend/go.mod ./
-RUN go mod tidy && go mod download
-COPY dashboard/backend/*.go ./
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o dashboard-server .
+COPY dashboard/backend/go.mod dashboard/backend/*.go ./
+RUN go mod tidy && CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o dashboard-server .
 
 # Stage 3: Final Distroless Image
 FROM gcr.io/distroless/static:latest
