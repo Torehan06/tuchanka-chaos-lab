@@ -13,9 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"encoding/base64"
+	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
-	container "google.golang.org/api/container/v1"
 	"github.com/google/generative-ai-go/genai"
 	"github.com/rs/cors"
 	"google.golang.org/api/option"
@@ -597,48 +596,18 @@ func handlePostAnalyze(w http.ResponseWriter, r *http.Request) {
 func getK8sConfig() (*rest.Config, error) {
 	ctx := context.Background()
 
-	// Try InClusterConfig first
-	if config, err := rest.InClusterConfig(); err == nil {
-		log.Println("Using InClusterConfig")
-		return config, nil
+	endpoint := os.Getenv("GKE_CLUSTER_ENDPOINT")
+	if endpoint == "" {
+		return nil, fmt.Errorf("GKE_CLUSTER_ENDPOINT environment variable is not set")
 	}
 
-	log.Println("InClusterConfig failed, attempting GKE API discovery...")
-
-	// Create GKE client
-	gkeService, err := container.NewService(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create GKE container service client: %w", err)
+	// Clean up endpoint to ensure it has https:// scheme
+	host := endpoint
+	if !strings.HasPrefix(host, "https://") && !strings.HasPrefix(host, "http://") {
+		host = "https://" + host
 	}
 
-	projectID := os.Getenv("PROJECT_ID")
-	if projectID == "" {
-		projectID = "gen-lang-client-0933270009"
-	}
-	zone := os.Getenv("ZONE")
-	if zone == "" {
-		zone = "us-central1"
-	}
-	clusterName := os.Getenv("CLUSTER_NAME")
-	if clusterName == "" {
-		clusterName = "tuchanka-cluster"
-	}
-
-	clusterPath := fmt.Sprintf("projects/%s/locations/%s/clusters/%s", projectID, zone, clusterName)
-	log.Printf("Fetching GKE cluster details: %s", clusterPath)
-
-	cluster, err := gkeService.Projects.Locations.Clusters.Get(clusterPath).Context(ctx).Do()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get GKE cluster details: %w", err)
-	}
-
-	endpoint := cluster.Endpoint
-	caCertBase64 := cluster.MasterAuth.ClusterCaCertificate
-
-	caCert, err := base64.StdEncoding.DecodeString(caCertBase64)
-	if err != nil {
-		return nil, fmt.Errorf("failed to decode cluster CA cert: %w", err)
-	}
+	log.Printf("Using GKE_CLUSTER_ENDPOINT: %s", host)
 
 	// Get TokenSource
 	ts, err := google.DefaultTokenSource(ctx, "https://www.googleapis.com/auth/cloud-platform")
@@ -647,9 +616,9 @@ func getK8sConfig() (*rest.Config, error) {
 	}
 
 	config := &rest.Config{
-		Host: "https://" + endpoint,
+		Host: host,
 		TLSClientConfig: rest.TLSClientConfig{
-			CAData: caCert,
+			Insecure: true,
 		},
 	}
 
@@ -665,7 +634,7 @@ func getK8sConfig() (*rest.Config, error) {
 }
 
 type tokenAuthRoundTripper struct {
-	tokenSource google.TokenSource
+	tokenSource oauth2.TokenSource
 	rt          http.RoundTripper
 }
 
