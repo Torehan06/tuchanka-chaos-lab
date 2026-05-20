@@ -568,7 +568,7 @@ func handlePostAnalyze(w http.ResponseWriter, r *http.Request) {
 	}
 	defer client.Close()
 
-	model := client.GenerativeModel("gemini-2.0-flash")
+	model := client.GenerativeModel("gemini-3.5-flash")
 	model.SystemInstruction = &genai.Content{
 		Parts: []genai.Part{
 			genai.Text("You are EDI, the AI of the cruiser orbiting Tuchanka. You are observing a Krogan warrior trial in the cluster below. Given these cluster events and pod states, write a Mass Effect Codex entry explaining: what trial was invoked, how the cluster responded and why, and what Kubernetes primitive this demonstrates. Format your response with a title line, a classification line, and three short paragraphs. Be specific about pod names and timing. Speak with calm clinical precision — you are an AI observing organic chaos."),
